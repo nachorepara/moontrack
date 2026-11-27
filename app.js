@@ -20,7 +20,8 @@
     manual: false,
     manualHeading: 90, manualPitch: 15,
     noCamera: false,
-    offset: 0, fov: 66,
+    offset: 0, fov: 66, uiScale: 100,
+    U: 1, // escala de la interfaz (1 = 16px)
     live: true,
     nightBase: null, // fecha (a las 12:00) de la noche elegida
     pass: null, // { rise, set, top, points[] }
@@ -35,13 +36,14 @@
       const p = JSON.parse(localStorage.getItem("moontrack") || "{}");
       if (typeof p.offset === "number") S.offset = p.offset;
       if (typeof p.fov === "number") S.fov = p.fov;
+      if (typeof p.uiScale === "number") S.uiScale = p.uiScale;
       if (p.loc && typeof p.loc.lat === "number") S.savedLoc = p.loc;
     } catch (_) { /* sin almacenamiento: seguimos con valores por defecto */ }
   }
   function savePrefs() {
     try {
       localStorage.setItem("moontrack", JSON.stringify({
-        offset: S.offset, fov: S.fov,
+        offset: S.offset, fov: S.fov, uiScale: S.uiScale,
         loc: S.locSource === "gps" ? { lat: S.lat, lng: S.lng } : S.savedLoc,
       }));
     } catch (_) { /* nada */ }
@@ -70,6 +72,21 @@
     clearTimeout(S.toastTimer);
     S.toastTimer = setTimeout(() => (t.hidden = true), ms || 4500);
   }
+
+  // ---------- tamaño de la interfaz ----------
+  // Algunos celulares, abiertos "como app", dibujan la página como si la pantalla fuera más ancha
+  // (y todo queda chiquito). Comparo con el ancho real de la pantalla y compenso.
+  function applyScale() {
+    const landscape = innerWidth > innerHeight;
+    const sw = screen.width || innerWidth, sh = screen.height || innerHeight;
+    const realW = landscape ? Math.max(sw, sh) : Math.min(sw, sh);
+    const k = realW && innerWidth > realW * 1.2 ? innerWidth / realW : 1;
+    const base = Math.max(15, Math.min(18, (innerWidth / k) * 0.039));
+    const px = base * k * (S.uiScale / 100);
+    document.documentElement.style.fontSize = px.toFixed(2) + "px";
+    S.U = px / 16;
+  }
+  window.addEventListener("resize", applyScale);
 
   // ---------- orientación ----------
   function rotMatrix(alpha, beta, gamma) {
@@ -322,10 +339,10 @@
     ctx.beginPath(); ctx.arc(x, y, r + 0.5, 0, Math.PI * 2); ctx.stroke();
   }
   function label(text, x, y, color, size, align) {
-    ctx.font = "600 " + (size || 13) + "px Inter, system-ui, sans-serif";
+    ctx.font = "600 " + Math.round((size || 13) * S.U) + "px Inter, system-ui, sans-serif";
     ctx.textAlign = align || "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3.5 * S.U;
     ctx.strokeStyle = "rgba(7,11,22,0.85)";
     ctx.strokeText(text, x, y);
     ctx.fillStyle = color;
@@ -361,14 +378,14 @@
     const hzVecs = [];
     for (let az = 0; az <= 360; az += 2) hzVecs.push(worldVec(az, 0));
     ctx.setLineDash([]);
-    polyline(F, hzVecs, { strokeStyle: "rgba(238,241,250,0.55)", lineWidth: 1.5 });
+    polyline(F, hzVecs, { strokeStyle: "rgba(238,241,250,0.55)", lineWidth: 1.5 * S.U });
     const cards = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
     cards.forEach((c, i) => {
       const p = project(F, worldVec(i * 45, 0));
       if (!p.ok || p.x < -40 || p.x > F.W + 40 || p.y < -40 || p.y > F.H + 40) return;
       ctx.strokeStyle = "rgba(238,241,250,0.8)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(p.x, p.y - 7); ctx.lineTo(p.x, p.y + 7); ctx.stroke();
-      label(c, p.x, p.y - 20, c.length === 1 ? "#eef1fa" : "#9aa5c4", c.length === 1 ? 18 : 14);
+      label(c, p.x, p.y - 20 * S.U, c.length === 1 ? "#eef1fa" : "#9aa5c4", c.length === 1 ? 18 : 14);
     });
 
     const pass = S.pass;
@@ -381,9 +398,9 @@
         const pa = project(F, worldVec(a.az, a.alt)), pb = project(F, worldVec(b.az, b.alt));
         if (!pa.ok || !pb.ok) continue;
         const night = (a.sunAlt + b.sunAlt) / 2 < -6;
-        ctx.setLineDash(night ? [] : [6, 6]);
+        ctx.setLineDash(night ? [] : [6 * S.U, 6 * S.U]);
         ctx.strokeStyle = night ? "rgba(255,212,121,0.95)" : "rgba(127,178,255,0.8)";
-        ctx.lineWidth = night ? 3 : 2;
+        ctx.lineWidth = (night ? 3 : 2) * S.U;
         ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -395,8 +412,8 @@
         const p = project(F, worldVec(m.az, m.alt));
         if (!p.ok || p.x < -20 || p.x > F.W + 20 || p.y < -20 || p.y > F.H + 20) continue;
         ctx.fillStyle = "#ffd479";
-        ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
-        label(pad(new Date(t).getHours()) + "h", p.x + 8, p.y - 12, "#ffd479", 12, "left");
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4 * S.U, 0, Math.PI * 2); ctx.fill();
+        label(pad(new Date(t).getHours()) + "h", p.x + 8 * S.U, p.y - 12 * S.U, "#ffd479", 12, "left");
       }
     }
 
@@ -416,8 +433,8 @@
         const tn = Math.hypot(tv[0], tv[1], tv[2]) || 1;
         const p2 = project(F, [mv[0] + (0.02 * tv[0]) / tn, mv[1] + (0.02 * tv[1]) / tn, mv[2] + (0.02 * tv[2]) / tn]);
         const litAngle = p2.ok ? Math.atan2(p2.y - p.y, p2.x - p.x) : 0;
-        drawMoon(p.x, p.y, 15, ill.fraction, litAngle);
-        label(fmtTime(d), p.x, p.y + 32, "#f4e9c8", 13);
+        drawMoon(p.x, p.y, 15 * S.U, ill.fraction, litAngle);
+        label(fmtTime(d), p.x, p.y + 32 * S.U, "#f4e9c8", 13);
       } else if (m.alt > LIMB) {
         drawPointer(F, p, m);
       }
@@ -429,14 +446,14 @@
     let vx = p.sx, vy = -p.sy;
     const n = Math.hypot(vx, vy);
     if (n < 1e-6) { vx = 0; vy = 1; } else { vx /= n; vy /= n; }
-    const mx = F.W / 2 - 46, my = F.H / 2 - 46;
-    const top = 96, bottom = $("sheet").offsetHeight + 30; // no taparse con la hoja ni el título
+    const mx = F.W / 2 - 46 * S.U, my = F.H / 2 - 46 * S.U;
+    const top = 96 * S.U, bottom = $("sheet").offsetHeight + 30; // no taparse con la hoja ni el título
     const k = Math.min(Math.abs(mx / (vx || 1e-6)), Math.abs(my / (vy || 1e-6)));
     let x = F.cx + vx * k, y = F.cy + vy * k;
     y = Math.max(top, Math.min(F.H - bottom, y));
     const ang = Math.atan2(vy, vx);
     ctx.save();
-    ctx.translate(x, y); ctx.rotate(ang);
+    ctx.translate(x, y); ctx.rotate(ang); ctx.scale(S.U, S.U);
     ctx.fillStyle = "#f4e9c8";
     ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill();
     ctx.restore();
@@ -445,10 +462,10 @@
     let msg;
     if (Math.abs(daz) > 25) msg = (daz > 0 ? "Girá a la derecha " : "Girá a la izquierda ") + Math.round(Math.abs(daz)) + "°";
     else msg = m.alt > cam.alt ? "Levantá el celu" : "Bajá el celu";
-    ctx.font = "600 14px Inter, system-ui, sans-serif";
+    ctx.font = "600 " + Math.round(14 * S.U) + "px Inter, system-ui, sans-serif";
     const half = ctx.measureText(msg).width / 2 + 10;
-    const lx = Math.max(half, Math.min(F.W - half, x - vx * 40));
-    const ly = Math.max(top, Math.min(F.H - bottom, y - vy * 40));
+    const lx = Math.max(half, Math.min(F.W - half, x - vx * 40 * S.U));
+    const ly = Math.max(top, Math.min(F.H - bottom, y - vy * 40 * S.U));
     label(msg, lx, ly, "#f4e9c8", 14);
   }
   let lastHeadingText = "";
@@ -522,7 +539,7 @@
       g.fillStyle = "#070b16"; g.fillRect(0, 0, c.width, c.height);
     }
     g.drawImage(sky, 0, 0);
-    const dpr = c.width / innerWidth;
+    const dpr = (c.width / innerWidth) * S.U;
     const band = 64 * dpr;
     g.fillStyle = "rgba(7,11,22,0.78)";
     g.fillRect(0, c.height - band, c.width, band);
@@ -591,8 +608,9 @@
     $("btnSettings").addEventListener("click", () => { $("settings").hidden = false; });
     $("btnClose").addEventListener("click", () => { $("settings").hidden = true; });
     $("offset").addEventListener("input", (e) => { S.offset = +e.target.value; syncSettings(); savePrefs(); });
+    $("uiScale").addEventListener("input", (e) => { S.uiScale = +e.target.value; applyScale(); syncSettings(); savePrefs(); });
     $("fov").addEventListener("input", (e) => { S.fov = +e.target.value; syncSettings(); savePrefs(); });
-    $("btnReset").addEventListener("click", () => { S.offset = 0; S.fov = 66; syncSettings(); savePrefs(); });
+    $("btnReset").addEventListener("click", () => { S.offset = 0; S.fov = 66; S.uiScale = 100; applyScale(); syncSettings(); savePrefs(); });
     $("btnLoc").addEventListener("click", () => { toast("Buscando tu ubicación…"); getLocation(); });
     $("btnCalib").addEventListener("click", () => {
       const m = S.lat != null && Astro.moonPosition(new Date(), S.lat, S.lng);
@@ -639,6 +657,8 @@
     $("offsetOut").textContent = (S.offset > 0 ? "+" : "") + S.offset + "°";
     $("fov").value = String(S.fov);
     $("fovOut").textContent = S.fov + "°";
+    $("uiScale").value = String(S.uiScale);
+    $("uiScaleOut").textContent = S.uiScale + "%";
   }
 
   function start() {
@@ -704,6 +724,7 @@
   }
 
   loadPrefs();
+  applyScale();
   syncSettings();
   S.nightBase = liveNightBase(new Date());
   bind();
