@@ -657,6 +657,52 @@
     }, 30000);
   }
 
+  // ---------- instalar como app ----------
+  let installEvent = null;
+  const isStandalone = () =>
+    matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || navigator.standalone === true;
+  function showInstallButtons() {
+    const show = !isStandalone();
+    $("btnInstall").hidden = !show;
+    $("btnInstallIntro").hidden = !show;
+  }
+  function installSteps() {
+    const ua = navigator.userAgent;
+    const menu = (icon, item) => ["Tocá <b>" + icon + "</b>", "Elegí <b>" + item + "</b>", "Confirmá con <b>Agregar</b> o <b>Instalar</b>"];
+    if (/EdgA\//.test(ua)) return { name: "Edge", steps: menu("⋯ (abajo, en el medio)", "Agregar al teléfono"), chrome: true };
+    if (/SamsungBrowser/.test(ua)) return { name: "Samsung Internet", steps: menu("≡ (abajo a la derecha)", "Agregar página a → Pantalla de inicio"), chrome: true };
+    if (/Firefox\//.test(ua)) return { name: "Firefox", steps: menu("⋮", "Instalar"), chrome: true };
+    if (/iPhone|iPad/.test(ua)) return { name: "Safari", steps: menu("el botón Compartir (cuadrado con flecha)", "Agregar a inicio"), chrome: false };
+    if (/Chrome\//.test(ua)) return { name: "Chrome", steps: menu("⋮ (arriba a la derecha)", "Agregar a la pantalla principal"), chrome: false };
+    return { name: "", steps: ["Abrí el menú del navegador", "Buscá <b>Agregar a la pantalla de inicio</b> o <b>Instalar</b>"], chrome: /Android/.test(ua) };
+  }
+  async function install() {
+    if (installEvent) {
+      installEvent.prompt();
+      const { outcome } = await installEvent.userChoice.catch(() => ({ outcome: "dismissed" }));
+      installEvent = null;
+      if (outcome === "accepted") { toast("¡Listo! Ya tenés MoonTrack en la pantalla de inicio."); $("btnInstall").hidden = true; $("btnInstallIntro").hidden = true; }
+      return;
+    }
+    const info = installSteps();
+    $("installIntro").textContent = (info.name ? "En " + info.name + " se hace" : "Se hace") + " desde el menú del navegador:";
+    const ol = $("installSteps");
+    ol.innerHTML = info.steps.map((t) => "<li>" + t + "</li>").join("");
+    const oc = $("openChrome");
+    oc.hidden = !info.chrome;
+    if (info.chrome) oc.href = "intent://" + location.host + "/#Intent;scheme=https;package=com.android.chrome;end";
+    $("installHelp").hidden = false;
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; showInstallButtons(); });
+  window.addEventListener("appinstalled", () => { $("btnInstall").hidden = true; $("btnInstallIntro").hidden = true; });
+  $("btnInstall").addEventListener("click", install);
+  $("btnInstallIntro").addEventListener("click", install);
+  $("installClose").addEventListener("click", () => { $("installHelp").hidden = true; });
+  showInstallButtons();
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
   loadPrefs();
   syncSettings();
   S.nightBase = liveNightBase(new Date());
