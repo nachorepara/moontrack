@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b16">
+<title>MoonTrack</title>
+<meta name="description" content="Apuntá el celular al cielo y mirá por dónde va a pasar la luna.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070b16'/%3E%3Ccircle cx='32' cy='32' r='18' fill='%23f4e9c8'/%3E%3Ccircle cx='40' cy='27' r='16' fill='%23070b16'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* Cámara a pantalla completa; arriba una brújula en vivo, abajo una hoja con fecha, hora y resumen. */
+  :root {
+    --night: #070b16;
+    --panel: rgba(10, 15, 30, 0.82);
+    --line: rgba(190, 205, 240, 0.16);
+    --ink: #eef1fa;
+    --dim: #9aa5c4;
+    --moon: #f4e9c8;
+    --path: #ffd479;
+    --day: #7fb2ff;
+    --warn: #ff9a7a;
+    --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+    --font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--night);
+    color: var(--ink);
+    font: 15px/1.4 var(--font-body);
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--path); outline-offset: 2px; }
+
+  #stage { position: fixed; inset: 0; touch-action: none; }
+  #video, #sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #video { object-fit: cover; background: var(--night); }
+  #sky { display: block; }
+
+  .top {
+    position: fixed; left: 0; right: 0; top: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
+    display: flex; align-items: center; gap: 10px;
+    background: linear-gradient(to bottom, rgba(7, 11, 22, 0.75), rgba(7, 11, 22, 0));
+    pointer-events: none;
+  }
+  .brand { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: 0.01em; }
+  .heading { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+  .heading b { font-family: var(--font-display); font-size: 20px; }
+  .heading small { display: block; color: var(--dim); font-size: 12px; }
+
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    max-width: min(92vw, 420px);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px 12px; font-size: 13px; text-align: center;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 12px max(14px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 12px) max(14px, env(safe-area-inset-left, 0px));
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; border: 1px solid var(--line); background: transparent;
+    border-radius: 999px; padding: 6px 12px; font-size: 13px; white-space: nowrap;
+  }
+  .chip[aria-pressed="true"] { background: var(--moon); color: #1a1608; border-color: var(--moon); font-weight: 600; }
+  .chip input { background: none; border: 0; color: inherit; font: inherit; width: 8.5em; padding: 0; }
+
+  .timerow { display: flex; align-items: center; gap: 12px; }
+  .time { font-family: var(--font-display); font-weight: 700; font-size: 24px; font-variant-numeric: tabular-nums; min-width: 4.2em; }
+  .time small { display: block; font-family: var(--font-body); font-weight: 400; font-size: 11px; color: var(--dim); text-transform: capitalize; }
+  input[type="range"] { flex: 1; accent-color: var(--path); min-width: 0; height: 28px; }
+
+  .now { font-size: 14px; }
+  .now b { color: var(--path); font-weight: 600; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-variant-numeric: tabular-nums; }
+  .fact { min-width: 0; }
+  .fact span { display: block; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+  .fact b { font-family: var(--font-display); font-size: 17px; }
+  .fact em { font-style: normal; color: var(--dim); font-size: 12px; margin-left: 3px; }
+
+  .actions { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04);
+    border-radius: 12px; padding: 10px 8px; font-size: 14px; font-weight: 500;
+  }
+  .btn.primary { background: var(--moon); color: #1a1608; border-color: var(--moon); font-weight: 600; }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px max(20px, env(safe-area-inset-right, 0px)) 24px max(20px, env(safe-area-inset-left, 0px));
+    background: radial-gradient(120% 80% at 70% 10%, #1b2547 0%, var(--night) 60%);
+  }
+  .intro { max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
+  .intro h1 { font-family: var(--font-display); font-size: 40px; line-height: 1; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+  .intro p { margin: 0; color: var(--dim); }
+  .intro p strong { color: var(--ink); font-weight: 500; }
+  .intro .btn { flex: none; padding: 14px; font-size: 16px; }
+  .intro svg { width: 72px; height: 72px; }
+
+  .dialog {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+    padding: 18px max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px));
+    background: #0d1326; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .dialog h2 { font-family: var(--font-display); margin: 0; font-size: 20px; }
+  .dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .dialog label span { display: flex; justify-content: space-between; }
+  .dialog label output { color: var(--path); font-variant-numeric: tabular-nums; }
+  .dialog p { margin: 0; color: var(--dim); font-size: 13px; }
+
+  .calib {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); z-index: 12;
+    background: var(--moon); color: #1a1608; border-radius: 14px; padding: 12px 16px;
+    max-width: min(92vw, 380px); text-align: center; font-weight: 500;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .calib button { border: 0; background: rgba(0, 0, 0, 0.12); border-radius: 10px; padding: 8px; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="sky"></canvas>
+</div>
+
+<header class="top">
+  <div class="brand">MoonTrack</div>
+  <div class="heading" id="heading" aria-live="polite"><b>—</b><small>buscando brújula…</small></div>
+</header>
+<div class="toast" id="toast" hidden></div>
+
+<section class="sheet" id="sheet" aria-label="Controles">
+  <div class="chips" id="chips" role="group" aria-label="Qué noche">
+    <button class="chip" id="chipNow" aria-pressed="true">Ahora</button>
+    <button class="chip" data-offset="1" aria-pressed="false">Mañana</button>
+    <button class="chip" data-offset="2" aria-pressed="false">Pasado</button>
+    <label class="chip" id="chipDate" aria-pressed="false"><input type="date" id="dateInput" aria-label="Elegir fecha"></label>
+  </div>
+  <div class="timerow">
+    <div class="time" id="timeLabel">--:--<small>—</small></div>
+    <input type="range" id="slider" min="0" max="1440" step="5" value="0" aria-label="Hora">
+  </div>
+  <div class="now" id="nowLine">Calculando…</div>
+  <div class="facts">
+    <div class="fact"><span>Sale</span><b id="fRise">—</b><em id="fRiseDir"></em></div>
+    <div class="fact"><span>Más alta</span><b id="fTop">—</b><em id="fTopDir"></em></div>
+    <div class="fact"><span>Se pone</span><b id="fSet">—</b><em id="fSetDir"></em></div>
+  </div>
+  <div class="actions">
+    <button class="btn primary" id="btnPhoto">Sacar foto</button>
+    <button class="btn" id="btnSettings">Ajustar</button>
+  </div>
+</section>
+
+<div class="dialog" id="settings" hidden role="dialog" aria-label="Ajustes">
+  <h2>Ajustar</h2>
+  <div id="calibBox" style="display:flex;flex-direction:column;gap:8px">
+    <button class="btn primary" id="btnCalib">Corregir con la luna real</button>
+    <p>Si la luna está a la vista y la app la dibuja corrida, tocá este botón y después tocá la luna en la pantalla.</p>
+  </div>
+  <label for="offset"><span>Corrección de brújula <output id="offsetOut">0°</output></span>
+    <input type="range" id="offset" min="-60" max="60" step="1" value="0"></label>
+  <label for="fov"><span>Zoom de la cámara <output id="fovOut">66°</output></span>
+    <input type="range" id="fov" min="40" max="100" step="1" value="66"></label>
+  <p id="locLine">Ubicación: —</p>
+  <div class="actions">
+    <button class="btn" id="btnLoc">Actualizar ubicación</button>
+    <button class="btn" id="btnReset">Volver a cero</button>
+  </div>
+  <button class="btn" id="btnClose">Listo</button>
+</div>
+
+<div class="calib" id="calib" hidden>
+  <div>Tocá la luna en la pantalla</div>
+  <button id="calibCancel">Cancelar</button>
+</div>
+
+<div class="overlay" id="intro">
+  <div class="intro">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="#f4e9c8"/><circle cx="42" cy="26" r="19" fill="#0e1530"/><circle cx="12" cy="10" r="1.2" fill="#f4e9c8"/><circle cx="54" cy="52" r="1.2" fill="#f4e9c8"/><circle cx="58" cy="14" r="0.9" fill="#f4e9c8"/></svg>
+    <h1>¿Por dónde pasa la luna?</h1>
+    <p>Apuntá el celular al cielo desde tu balcón. Te dibujo el camino de la luna arriba de lo que ves, con la hora a la que pasa por cada lugar.</p>
+    <p><strong>Te voy a pedir permiso</strong> para usar la cámara, tu ubicación y la brújula del celular. Nada se guarda ni se manda a ningún lado.</p>
+    <button class="btn primary" id="btnStart">Empezar</button>
+  </div>
+</div>
+
+<script src="astro.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
