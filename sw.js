@@ -1,5 +1,5 @@
 /* MoonTrack: funciona sin señal. Primero intenta la red (para tener siempre la última versión) y si no hay, usa lo guardado. */
-const CACHE = "moontrack-v3";
+const CACHE = "moontrack-v4";
 const FILES = ["/", "/index.html", "/app.js", "/astro.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
